@@ -18,20 +18,19 @@ try{
 
  const briefs=service();
  await assert.rejects(briefs.request(99),/Unknown company/);await assert.rejects(briefs.request('1'),/Unknown company/);
- // Preloads are capped at two and run within the concurrency limit.
- const preloaded=await briefs.preload([1,2,3]);assert.deepEqual(preloaded.map(s=>s.companyId),[1,2]);assert.equal(runs.length,2);
- // A newer preload set drops unstarted preloads but keeps running ones.
- await briefs.preload([3,4]);assert.equal(runs.length,2);assert.deepEqual(briefs.queue.map(i=>i.id),[3,4]);
- await briefs.preload([4,5]);assert.deepEqual(briefs.queue.map(i=>i.id),[4,5]);assert.equal((await briefs.get(3)).state,'idle');
- // An explicit request jumps ahead of preloads.
- assert.equal((await briefs.request(3)).state,'queued');assert.deepEqual(briefs.queue.map(i=>i.id),[3,4,5]);
- runs[0].resolve({text:'```markdown\n**What they do**\n- Thing ([Site](https://example.com))\n```',model:'test-model',provider:'openai'});await settle();await settle();
- const ready=await briefs.get(1);assert.equal(ready.state,'ready');assert.equal(ready.brief.markdown,'**What they do**\n- Thing ([Site](https://example.com))');assert.equal(ready.brief.model,'test-model');
- assert.equal(runs.length,3);assert.match(runs[2].prompt,/Company 3/);
- // Failures are reported; a signed-out preload stays idle instead.
- runs[1].reject(new Error('Sign in with ChatGPT first.'));await settle();await settle();assert.equal((await briefs.get(2)).state,'idle');
- await briefs.preload([4]);await briefs.request(4);const signedOut=runs.find(r=>/Company 4/.test(r.prompt));signedOut.reject(new Error('Sign in with ChatGPT first.'));await settle();assert.equal((await briefs.get(4)).state,'error','An opened brief explains sign-in even if it started as a preload');
- runs[2].reject(new Error('Provider error'));await settle();await settle();assert.deepEqual(await briefs.get(3),{companyId:3,state:'error',error:'Provider error'});
+ const preloaded=await briefs.preload([1,2,3]);assert.deepEqual(preloaded.map(status=>status.companyId),[1]);assert.equal(runs.length,1);
+ await briefs.request(1);
+ await briefs.preload([2,3]);assert.equal(runs.length,2);assert.equal(runs[0].signal.aborted,false);
+ await briefs.preload([4,5]);assert.equal(runs[1].signal.aborted,true);await settle();assert.equal((await briefs.get(2)).state,'idle');
+ const speculative=runs.find(run=>/Company 4/.test(run.prompt));assert.ok(speculative);
+ await briefs.preload([]);assert.equal(speculative.signal.aborted,true);await settle();assert.equal((await briefs.get(4)).state,'idle');
+ await briefs.request(3);const companyThree=runs.at(-1);
+ runs[0].resolve({text:'**What they do**',model:'test-model'});await settle();await settle();
+ const ready=await briefs.get(1);assert.equal(ready.state,'ready');assert.equal(ready.brief.model,'test-model');
+ await briefs.preload([4]);await briefs.request(4);const signedOut=runs.findLast(run=>/Company 4/.test(run.prompt));
+ await briefs.preload([]);assert.equal(signedOut.signal.aborted,false);
+ signedOut.reject(new Error('Sign in with ChatGPT first.'));await settle();assert.equal((await briefs.get(4)).state,'error');
+ companyThree.reject(new Error('Provider error'));await settle();assert.deepEqual(await briefs.get(3),{companyId:3,state:'error',error:'Provider error'});
  // Cached briefs are not researched again unless refreshed.
  const before=runs.length;assert.equal((await briefs.request(1)).state,'ready');assert.equal(runs.length,before);
  await briefs.persist();const saved=JSON.parse(await readFile(path.join(directory,'company-briefs.json'),'utf8'));assert.equal(saved[1].model,'test-model');
@@ -48,6 +47,7 @@ try{
  const listeners=[],requested=[],preloadCalls=[];let stored={companyId:7,state:'idle'};
  w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};w.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');this.dispatchEvent(new w.Event('close'));};
  w.atlasDesktop={companyBrief:async()=>stored,requestBrief:async options=>{requested.push(options);return{companyId:options.companyId,state:'loading'};},preloadBriefs:async ids=>{preloadCalls.push(ids);return ids.map(id=>({companyId:id,state:'queued'}));},onEvent:callback=>listeners.push(callback)};
+ w.localStorage.setItem('yc-atlas-brief-preload','on');
  for(const script of ['vendor/marked.umd','vendor/purify.min','briefs'])w.eval(readFileSync(`dist/${script}.js`,'utf8'));
  const company={id:7,name:'Acme',slug:'acme',website:'https://acme.example',batch:'Winter 2025'};
  w.YCBriefs.init({lookup:id=>id===7?company:null});
@@ -60,8 +60,8 @@ try{
  const body=d.getElementById('brief-body');assert.equal(body.querySelector('h3').textContent,'What they do');assert.equal(body.querySelector('.brief-tag').textContent,'inferred');assert.equal(body.querySelector('img'),null);assert.ok(![...body.querySelectorAll('a')].some(a=>/^javascript:/i.test(a.getAttribute('href'))));assert.equal(body.querySelector('a').target,'_blank');assert.ok(body.querySelector('.brief-sources'));
  assert.equal(trigger.querySelector('.brief-button-state').textContent,'Ready');assert.equal(d.getElementById('brief-regenerate').hidden,false);assert.match(d.getElementById('brief-meta').textContent,/test-model/);
  d.getElementById('brief-regenerate').click();await settle();assert.equal(JSON.stringify(requested.at(-1)),JSON.stringify({companyId:7,refresh:true}));
- // Preloading sends at most two companies and can be switched off.
- w.YCBriefs.preload([1,2,3]);await settle();assert.equal(JSON.stringify(preloadCalls.at(-1)),"[1,2]");
+ w.YCBriefs.preload([1,2,3]);await settle();assert.equal(preloadCalls.length,0);
+ w.YCBriefs.setPreloading(true);w.YCBriefs.preload([1,2,3]);await settle();assert.equal(JSON.stringify(preloadCalls.at(-1)),"[1]");
  w.YCBriefs.setPreloading(false);await settle();assert.equal(JSON.stringify(preloadCalls.at(-1)),"[]");const count=preloadCalls.length;w.YCBriefs.preload([4]);await settle();assert.equal(preloadCalls.length,count);
  // Reels preloads briefs for exactly the companies it will show next.
  w.eval(readFileSync('dist/discovery.js','utf8'));const store=new w.YCDiscovery.Store(null),engine=new w.YCDiscovery.Engine(store,()=>Math.random());engine.setData(JSON.parse(readFileSync('dist/data/companies.json','utf8')).companies.slice(0,50),null);engine.next();

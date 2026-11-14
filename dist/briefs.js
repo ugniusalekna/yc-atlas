@@ -1,10 +1,10 @@
 'use strict';
 // Company research briefs: a button beside company details and a one-screen dialog.
-// Research runs in the main process with the Chat engine; Reels asks it to preload the next two companies.
+// Research runs in the main process with the Chat engine; Reels can optionally preload the next company.
 globalThis.YCBriefs=(()=>{
- const states=new Map(),asked=new Set(),preferenceKey='yc-atlas-brief-preload';
- let lookup=()=>null,openId=null,preloading=true;
- try{preloading=localStorage.getItem(preferenceKey)!=='off';}catch{}
+ const states=new Map(),asked=new Set(),preferenceKey='yc-atlas-brief-preload-v2';
+ let lookup=()=>null,openId=null,preloading=false;
+ try{preloading=localStorage.getItem(preferenceKey)==='on';}catch{}
  const desktop=()=>window.atlasDesktop?.requestBrief?window.atlasDesktop:null;
  const escape=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
  const safeURL=value=>{try{const url=new URL(value);return ['http:','https:'].includes(url.protocol)&&!url.username&&!url.password?url.href:null;}catch{return null;}};
@@ -51,7 +51,7 @@ globalThis.YCBriefs=(()=>{
   const node=dialog(),company=lookup(id);if(!node||!company)return;openId=id;render();if(!node.open)node.showModal();
   try{const status=await desktop().companyBrief(id);apply(status);if(status.state==='idle')generate(id);}catch(error){apply({companyId:id,state:'error',error:error.message});}
  }
- function preload(ids){if(!preloading||!desktop())return;desktop().preloadBriefs(ids.filter(Boolean).slice(0,2)).then(list=>list.forEach(apply)).catch(()=>{});}
+ function preload(ids){if(!preloading||!desktop())return;desktop().preloadBriefs(ids.filter(Boolean).slice(0,1)).then(list=>list.forEach(apply)).catch(()=>{});}
  function setPreloading(value){preloading=Boolean(value);try{localStorage.setItem(preferenceKey,preloading?'on':'off');}catch{}if(!preloading&&desktop())desktop().preloadBriefs([]).then(list=>list.forEach(apply)).catch(()=>{});}
  let initialized=false;
  function init(options){
