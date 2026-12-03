@@ -10,7 +10,7 @@ const selectedValues=YCControls.values;
 const filterControls={},reelControls={};
 let searchTimer,companySearchResults=[],companySearchActive=0,companySearchQuery='';
 const emptyReelScope=()=>({topics:[],batch:[],status:[],region:[],q:'',tag:'',year:'',group:null});
-let reelScope=emptyReelScope(),reelDraft=emptyReelScope();
+let reelScope=emptyReelScope(),reelDraft=emptyReelScope(),reelMode='for-you';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let data, semantic, companies = [], topics = [], filtered = [], zoom, mapSelection, lastFocus, semanticViewport;
 const semanticScenes=new Map(),expandedGroups=new Map();
@@ -108,10 +108,10 @@ function openSemanticGroup(group){if(group===null){clearSemanticGroup();return;}
 function clearSemanticGroup(){if(state.group!==null){returnToRegions=state.view==='map';update({group:null});}}
 function safeURL(value) { try { const u = new URL(value); return ['https:','http:'].includes(u.protocol) ? u.href : ''; } catch {return '';} }
 function initial(c) { return c.name.trim().slice(0,2).toUpperCase(); }
-function logo(c, cls = '') { const u=safeURL(c.logo); return u ? `<img class="${cls}" src="${esc(u)}" width="48" height="48" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="${esc(initial(c))}">` : `<span>${esc(initial(c))}</span>`; }
+function logo(c, cls = '') { const u=safeURL(c.logo),classes='company-logo'+(cls?' '+cls:''); return u ? `<img class="${esc(classes)}" src="${esc(u)}" width="48" height="48" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="${esc(initial(c))}">` : `<span class="${esc(classes)} logo-fallback" aria-hidden="true">${esc(initial(c))}</span>`; }
 document.addEventListener('error', e=>{
  const img=e.target;
- if(img instanceof HTMLImageElement && img.dataset.fallback){const span=document.createElement('span');span.className='logo-fallback';span.textContent=img.dataset.fallback;span.setAttribute('aria-hidden','true');img.replaceWith(span);}
+ if(img instanceof HTMLImageElement && img.dataset.fallback){const span=document.createElement('span');span.className=(img.className?img.className+' ':'')+'logo-fallback';span.textContent=img.dataset.fallback;span.setAttribute('aria-hidden','true');img.replaceWith(span);}
 },true);
 
 function matches(c, includeTopic = true) {
@@ -455,8 +455,9 @@ function renderInspector() {
  const c=companies.find(c=>c.id===state.company),t=topics.find(t=>t.id===state.topic),panel=$('inspector-content'),previous=panel.dataset.companyId||'';panel.dataset.companyId=c?String(c.id):'';
  $('inspector').classList.toggle('has-company',Boolean(c));
  if(c){
-  $('inspector-content').innerHTML=`<div class="detail-top"><div class="detail-logo">${logo(c)}</div><button type="button" class="close-button" id="close-inspector" aria-label="Close company details">×</button></div><h2>${esc(c.name)}</h2><p class="company-summary">${esc(c.summary || 'Explore this company on YC.')}</p>${YCReels.companyActions({company:c,liked:discovery.likes.has(c.id),saved:library.has(c.id),escape:esc,context:'explore'})}${savedCompanyHTML(c)}<hr class="inspector-rule"><dl class="metadata"><dt>YC batch</dt><dd>${esc(c.batch || 'Not listed')}</dd><dt>Status</dt><dd>${esc(c.status || 'Not listed')}</dd>${c.location?`<dt>Based in</dt><dd>${esc(c.location)}</dd>`:''}${Number.isFinite(c.team)&&c.team>0?`<dt>Team size</dt><dd>${fmt(c.team)}</dd>`:''}<dt>Topics</dt><dd>${esc(topicNames(c).join(', '))}</dd><dt>Description group</dt><dd>${esc(descriptionGroup(c)?.label||'Not assigned')}</dd><dt>Geographic region</dt><dd>${esc(companyRegions(c).join(', ')||'Not listed')}</dd><dt>YC industry</dt><dd>${esc(c.industry)}</dd>${c.hiring?'<dt>Hiring</dt><dd>Yes, per YC</dd>':''}</dl>${similarDescriptionsHTML(c)}${c.tags.length?`<hr class="inspector-rule"><h3>YC tags</h3><div class="tags">${c.tags.map(tag=>`<button type="button" class="tag" data-search="${esc(tag)}">${esc(tag)}</button>`).join('')}</div>`:''}${c.description?`<hr class="inspector-rule"><h3>In their words</h3><p class="long-description">${esc(c.description)}</p>`:''}<a class="detail-source" href="https://www.ycombinator.com/companies/${encodeURIComponent(c.slug)}" target="_blank" rel="noopener noreferrer">View profile on YC <span aria-hidden="true">↗</span></a><p class="inspector-note">Directory snapshot. Details may have changed.</p>`;
+  $('inspector-content').innerHTML=`<div class="detail-top"><div class="detail-logo">${logo(c)}</div><button type="button" class="close-button" id="close-inspector" aria-label="Close company details">×</button></div>${YCReels.companyHeading({company:c,escape:esc,context:'inspector'})}<p class="company-summary">${esc(c.summary || 'Explore this company on YC.')}</p>${YCReels.companyActions({company:c,liked:discovery.likes.has(c.id),saved:library.has(c.id),escape:esc,context:'explore'})}${savedCompanyHTML(c)}<hr class="inspector-rule"><dl class="metadata"><dt>YC batch</dt><dd>${esc(c.batch || 'Not listed')}</dd><dt>Status</dt><dd>${esc(c.status || 'Not listed')}</dd>${c.location?`<dt>Based in</dt><dd>${esc(c.location)}</dd>`:''}${Number.isFinite(c.team)&&c.team>0?`<dt>Team size</dt><dd>${fmt(c.team)}</dd>`:''}<dt>Topics</dt><dd>${esc(topicNames(c).join(', '))}</dd><dt>Description group</dt><dd>${esc(descriptionGroup(c)?.label||'Not assigned')}</dd><dt>Geographic region</dt><dd>${esc(companyRegions(c).join(', ')||'Not listed')}</dd><dt>YC industry</dt><dd>${esc(c.industry)}</dd>${c.hiring?'<dt>Hiring</dt><dd>Yes, per YC</dd>':''}</dl>${similarDescriptionsHTML(c)}${c.tags.length?`<hr class="inspector-rule"><h3>YC tags</h3><div class="tags">${c.tags.map(tag=>`<button type="button" class="tag" data-search="${esc(tag)}">${esc(tag)}</button>`).join('')}</div>`:''}${c.description?`<hr class="inspector-rule"><h3>In their words</h3><p class="long-description">${esc(c.description)}</p>`:''}<a class="detail-source" href="https://www.ycombinator.com/companies/${encodeURIComponent(c.slug)}" target="_blank" rel="noopener noreferrer">View profile on YC <span aria-hidden="true">↗</span></a><p class="inspector-note">Directory snapshot. Details may have changed.</p>`;
   $('close-inspector').onclick=closeCompany;
+  panel.querySelector('[data-chat-company]').onclick=()=>window.YCAtlasChat?.aboutCompany(c.id);
   $('save-company').onclick=()=>{if(library.has(c.id)){removeSavedCompanies([c.id]);}else{library.save(c.id,library.folder(state.folder)?state.folder:null);refreshSaved();notifySaved('Company saved.');}};
  }else if(state.tab==='summary'){
   $('inspector-content').innerHTML='<h2>Summary</h2><p>Cohort tag shares and selected company descriptions.</p><hr class="inspector-rule"><h3>Company lists</h3><p>Click a trend to inspect the companies behind it. Click an unusual approach to read its profile.</p><hr class="inspector-rule"><h3>Choose a region</h3><p>Use the region filter to explore the same questions in Europe, Asia, or another part of the world.</p><hr class="inspector-rule"><p class="inspector-note">Changes measure cohort mix, not company growth. Counts and descriptions come from the directory snapshot.</p>';
@@ -554,7 +555,7 @@ async function load(){
   companies=data.companies;topics=data.topics;
   semantic=semanticData?.meta?.sourceHash===data.meta.semanticSourceHash&&semanticData?.meta?.companyCount===companies.length?semanticData:null;
   semanticScenes.clear();expandedGroups.clear();cameras.clear();
-  discoveryEngine.setData(companies,semantic);
+  discoveryEngine.setData(companies,semantic,topics);
   if(reelsView?.current){const current=companies.find(c=>c.id===reelsView.current.company.id);reelsView.current=current?{...reelsView.current,company:current}:null;window.atlasDesktop?.hideReel().catch(()=>{});}
   if(!reelsView)reelsView=new YCReels.View({engine:discoveryEngine,store:discovery,library,root:$('reel-content'),escape:esc,logo,changed:()=>refreshSaved()});
   companies.forEach(c=>{c.search=[c.name,c.summary,c.description,c.location,c.industry,...c.tags,...c.topics.map(id=>topics.find(t=>t.id===id)?.name || '')].join(' ').toLowerCase();});
@@ -735,18 +736,51 @@ document.addEventListener('change',event=>{
  if(event.target.id==='compare-from'){const year=Number(event.target.value);update({compareA:year,...(year===state.compareB?{compareB:state.compareA}:{})});}
  if(event.target.id==='compare-to'){const year=Number(event.target.value);update({compareB:year,...(year===state.compareA?{compareA:state.compareB}:{})});}
 });
-function snapshotStatus(status){
- const running=status.state==='running';$('snapshot-progress').textContent=status.message;$('snapshot-spinner').hidden=!running;$('start-snapshot').disabled=running||!window.atlasDesktop;
- if(status.state==='complete'){load();notifySaved('Directory snapshot updated.');}
+let snapshotTimer=null,snapshotState=null,snapshotRequest=0,snapshotAutoClose=null,snapshotClosing=null,snapshotOperation=0;
+function snapshotTiming(){
+ const status=snapshotState,node=$('snapshot-timing');node.hidden=status?.state!=='running'||!status.startedAt;if(node.hidden)return;
+ const seconds=Math.max(0,Math.floor((Date.now()-status.startedAt)/1000));node.textContent=seconds<60?'Elapsed '+seconds+'s':'Elapsed '+Math.floor(seconds/60)+'m '+seconds%60+'s';
 }
-$('refresh-snapshot').onclick=async()=>{
- $('snapshot-current').textContent=data?`Current snapshot: ${new Date(data.meta.fetchedAt).toLocaleString()}. ${fmt(companies.length)} companies.`:'No snapshot loaded.';
- if(!window.atlasDesktop){$('snapshot-progress').textContent='Automatic updates are available in the desktop app.';$('snapshot-help').textContent='The browser companion uses the bundled snapshot. Open YC Atlas desktop to fetch new companies and rebuild the description maps.';$('start-snapshot').disabled=true;}
- else snapshotStatus(await window.atlasDesktop.refreshStatus());
- $('snapshot-dialog').showModal();
+function snapshotCurrent(){if(data)$('snapshot-current').textContent=`${fmt(companies.length)} companies · Last updated ${new Date(data.meta.fetchedAt).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})}`;}
+function closeSnapshot(){
+ const dialog=$('snapshot-dialog');clearTimeout(snapshotAutoClose);snapshotAutoClose=null;if(!dialog.open||snapshotClosing)return;
+ if(reduced||!dialog.animate){dialog.close();return;}
+ dialog.classList.add('is-closing');const animation=dialog.animate([{opacity:1,transform:'translateY(0) scale(1)'},{opacity:0,transform:'translateY(7px) scale(.985)'}],{duration:180,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});snapshotClosing=animation;
+ animation.finished.catch(()=>{}).finally(()=>{if(snapshotClosing!==animation)return;snapshotClosing=null;dialog.close();dialog.classList.remove('is-closing');animation.cancel();});
+}
+function snapshotStatus(status){
+ if(snapshotState?.updatedAt&&status.updatedAt&&status.updatedAt<snapshotState.updatedAt)return;
+ const previous=snapshotState;snapshotState=status;clearInterval(snapshotTimer);snapshotTimer=null;
+ const running=status.state==='running',complete=status.state==='complete',failed=status.state==='failed';
+ if(running&&previous?.state!=='running'){snapshotOperation++;clearTimeout(snapshotAutoClose);snapshotAutoClose=null;}
+ const operation=snapshotOperation;
+ $('snapshot-progress').textContent=status.message||'Connecting to YC…';$('snapshot-spinner').hidden=!(running||complete);$('snapshot-spinner').classList.toggle('is-complete',complete);$('snapshot-spinner').setAttribute('aria-valuetext',status.message||'Updating directory');
+ $('snapshot-dialog').dataset.state=status.state;document.querySelector('.snapshot-operation').setAttribute('aria-busy',String(running));
+ $('start-snapshot').hidden=!failed;$('start-snapshot').disabled=running||!window.atlasDesktop;$('snapshot-background').hidden=!running;
+ $('snapshot-help').textContent=failed?'Your current directory is still available. You can try the update again.':complete?'The updated directory is ready.':'You can keep browsing while the directory and description maps update.';
+ $('refresh-snapshot').classList.toggle('is-updating',running);$('refresh-snapshot').setAttribute('aria-busy',String(running));$('refresh-snapshot').querySelector('.snapshot-action').textContent=running?'Updating…':'Update snapshot';
+ snapshotTiming();if(running)snapshotTimer=setInterval(snapshotTiming,1000);
+ if(complete){
+  const activate=async()=>{if(!status.fetchedAt||data?.meta.fetchedAt!==status.fetchedAt)await load();if(snapshotState!==status||operation!==snapshotOperation)return;snapshotCurrent();notifySaved(status.recovered?'Completed directory update recovered.':'Directory snapshot updated.');clearTimeout(snapshotAutoClose);if($('snapshot-dialog').open)snapshotAutoClose=setTimeout(()=>{if(snapshotState===status&&operation===snapshotOperation)closeSnapshot();},900);};
+  void activate();
+ }
+}
+async function beginSnapshot(){
+ const request=++snapshotRequest;clearTimeout(snapshotAutoClose);snapshotAutoClose=null;
+ snapshotStatus({state:'running',message:'Connecting to YC…',startedAt:Date.now()});
+ try{const result=await window.atlasDesktop.refreshSnapshot();if(request===snapshotRequest&&snapshotState?.state==='running')snapshotStatus(result);}catch(error){if(request===snapshotRequest&&snapshotState?.state==='running')snapshotStatus({state:'failed',message:error.message});}
+}
+window.YCAtlasSnapshot=Object.freeze({close:closeSnapshot});
+window.addEventListener('pagehide',()=>{clearInterval(snapshotTimer);clearTimeout(snapshotAutoClose);});
+$('refresh-snapshot').onclick=()=>{
+ const dialog=$('snapshot-dialog');if(document.querySelector('dialog[open]')&&!dialog.open)return;if(snapshotClosing){const animation=snapshotClosing;snapshotClosing=null;animation.cancel();dialog.classList.remove('is-closing');}
+ snapshotCurrent();if(!dialog.open)dialog.showModal();
+ if(!window.atlasDesktop){snapshotStatus({state:'failed',message:'Open the desktop app to update the directory.'});return;}
+ if(snapshotState?.state!=='running')void beginSnapshot();
 };
-$('close-snapshot').onclick=()=>$('snapshot-dialog').close();
-$('start-snapshot').onclick=async()=>{try{snapshotStatus(await window.atlasDesktop.refreshSnapshot());}catch(error){snapshotStatus({state:'failed',message:error.message});}};
+$('close-snapshot').onclick=closeSnapshot;$('snapshot-background').onclick=closeSnapshot;
+$('snapshot-dialog').addEventListener('cancel',event=>{event.preventDefault();closeSnapshot();});
+$('start-snapshot').onclick=()=>{if(snapshotState?.state!=='running')void beginSnapshot();};
 function backupLibrary(){return JSON.stringify({version:1,library:{version:1,folders:library.folders,items:[...library.items.values()],sort:library.sort},discovery:{version:1,likes:[...discovery.likes],seen:[...discovery.seen]}},null,2);}
 async function exportLibrary(){
  const payload=backupLibrary();
@@ -787,12 +821,16 @@ if(window.atlasDesktop){
 
 function normalizeReelScope(value={}){const scope=emptyReelScope();for(const key of ['topics','batch','status','region'])scope[key]=selectedValues(value[key]);for(const key of ['q','tag','year'])scope[key]=String(value[key]||'');scope.group=Number.isInteger(value.group)&&value.group>=0?value.group:null;return scope;}
 function reelScopeActive(scope){return scope.topics.length+scope.batch.length+scope.status.length+scope.region.length+Number(Boolean(scope.q.trim()))+Number(Boolean(scope.tag))+Number(Boolean(scope.year))+Number(scope.group!==null);}
-function readReelURL(params){const scope={};for(const [key,name]of [['topics','rtopic'],['batch','rbatch'],['status','rstatus'],['region','rregion']])scope[key]=params.getAll(name);for(const key of ['q','tag','year'])scope[key]=params.get('r'+key)||'';scope.group=params.has('rgroup')&&/^\d+$/.test(params.get('rgroup'))?Number(params.get('rgroup')):null;reelScope=normalizeReelScope(scope);reelDraft=normalizeReelScope(reelScope);}
-function writeReelURL(params){for(const [key,name]of [['topics','rtopic'],['batch','rbatch'],['status','rstatus'],['region','rregion']])for(const value of reelScope[key])params.append(name,value);for(const key of ['q','tag','year'])if(reelScope[key])params.set('r'+key,reelScope[key]);if(reelScope.group!==null)params.set('rgroup',reelScope.group);}
+function readReelURL(params){reelMode=params.get('rmode')==='lucky'?'lucky':'for-you';const scope={};for(const [key,name]of [['topics','rtopic'],['batch','rbatch'],['status','rstatus'],['region','rregion']])scope[key]=params.getAll(name);for(const key of ['q','tag','year'])scope[key]=params.get('r'+key)||'';scope.group=params.has('rgroup')&&/^\d+$/.test(params.get('rgroup'))?Number(params.get('rgroup')):null;reelScope=normalizeReelScope(scope);reelDraft=normalizeReelScope(reelScope);}
+function writeReelURL(params){if(reelMode==='lucky')params.set('rmode','lucky');for(const [key,name]of [['topics','rtopic'],['batch','rbatch'],['status','rstatus'],['region','rregion']])for(const value of reelScope[key])params.append(name,value);for(const key of ['q','tag','year'])if(reelScope[key])params.set('r'+key,reelScope[key]);if(reelScope.group!==null)params.set('rgroup',reelScope.group);}
 function reelLayout(scope){return semantic?.layouts[scope.topics.length===1?scope.topics[0]:'all']||semantic?.layouts.all;}
 function matchesReelScope(company,scope,includeGroup=true){return YCControls.matchesFacets(company,scope,{matchesRegion,yearOf:YCInsights.yearOf})&&(!includeGroup||scope.group===null||reelLayout(scope)?.points[company.id]?.[2]===scope.group);}
 function closeReelFilterPanel(){window.YCAtlasDropdowns?.closeAll();for(const popup of document.querySelectorAll('#reel-filters details[open]'))popup.open=false;$('reel-filter-panel').hidden=true;$('reel-filter-toggle').setAttribute('aria-expanded','false');}
 function applyReelScope(value,replace=false){reelScope=normalizeReelScope(value);reelDraft=normalizeReelScope(reelScope);closeReelFilterPanel();writeURL(replace);render();}
+for(const button of document.querySelectorAll('[data-reel-mode]')){
+ button.onclick=()=>{if(reelMode===button.dataset.reelMode)return;reelMode=button.dataset.reelMode;closeReelFilterPanel();writeURL();render();};
+ button.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const target=event.key==='Home'?'for-you':event.key==='End'?'lucky':reelMode==='lucky'?'for-you':'lucky';const control=document.querySelector('[data-reel-mode="'+target+'"]');control.click();control.focus();});
+}
 function renderReelDraft(){
  if(!data)return;
  for(const [key,field]of [['topic','topics'],['region','region'],['batch','batch'],['status','status']])reelControls[key]?.set(reelDraft[field]);
@@ -804,10 +842,10 @@ function renderReelDraft(){
 function renderReelControls(){
  const eligible=(discoveryEngine.companies||[]).filter(c=>matchesReelScope(c,reelScope));
  const canonical={...reelScope};for(const key of ['topics','batch','status','region'])canonical[key]=[...canonical[key]].sort();const key=data.meta.fetchedAt+'/'+JSON.stringify(canonical);
- if(discoveryEngine.setScope(eligible,key)&&reelsView){reelsView.current=null;reelsView.moving=false;}
+ const scopeChanged=discoveryEngine.setScope(eligible,key,reelScope.topics),modeChanged=discoveryEngine.setMode(reelMode);if((scopeChanged||modeChanged)&&reelsView){reelsView.current=discoveryEngine.history[discoveryEngine.index]||null;reelsView.moving=false;}
  const active=reelScopeActive(reelScope),group=reelScope.group===null?'':reelLayout(reelScope)?.clusters.find(g=>g.id===reelScope.group)?.label;
  const labels=[...reelScope.topics.map(id=>topics.find(topic=>topic.id===id)?.name||id),...reelScope.region,...reelScope.batch,...reelScope.status,reelScope.tag,reelScope.year,group,reelScope.q.trim()?`Search: ${reelScope.q}`:''].filter(Boolean);
- $('reel-feed-label').textContent=active?'Filtered':'For you';$('reel-scope-summary').textContent=`${fmt(eligible.length)} companies with websites${active?' / '+labels.slice(0,2).join(' / '):''}`;$('reel-scope-summary').title=labels.join(', ');
+ for(const button of document.querySelectorAll('[data-reel-mode]'))button.setAttribute('aria-pressed',String(button.dataset.reelMode===reelMode));document.querySelector('.reel-mode-switch').classList.toggle('is-lucky',reelMode==='lucky');$('reel-scope-summary').textContent=`${fmt(eligible.length)} companies with websites${active?' / '+labels.slice(0,2).join(' / '):''}`;$('reel-scope-summary').title=labels.join(', ');
  $('reel-filter-toggle').classList.toggle('has-filters',Boolean(active));$('reel-filter-toggle').setAttribute('aria-label',active?`Filters (${active} active)`:'Filters');$('reel-filter-toggle').title=active?`Filters (${active} active)`:'Filters';$('reel-clear-filters').hidden=!active;
  if(reelsView)reelsView.scopeFiltered=Boolean(active);
  if(!$('reel-filter-panel').hidden)renderReelDraft();
@@ -828,7 +866,7 @@ document.addEventListener('click',event=>{if(event.target.closest('[data-clear-r
 
 window.YCAtlasNavigation=Object.freeze({companies:()=>companies,locate:locateSearchCompany});
 window.YCAtlasAssistantContext={
- company:id=>companies.find(c=>c.id===id),selected:()=>state.tab==='chat'?window.YCAtlasAssistantContext.chatCompany:state.tab==='reels'?reelsView?.current?.company:companies.find(c=>c.id===state.company),view:()=>JSON.parse(JSON.stringify({snapshot:data?.meta.fetchedAt,...state,reels:state.tab==='reels'?{feed:reelScopeActive(reelScope)?'filtered':'for-you',filters:reelScope,companyId:reelsView?.current?.company.id,paused:reelsView?.paused,speed:reelsView?.speed,autoNext:reelsView?.autoNext}:undefined})),locate:locateSearchCompany,
+ company:id=>companies.find(c=>c.id===id),selected:()=>state.tab==='chat'?window.YCAtlasAssistantContext.chatCompany:state.tab==='reels'?reelsView?.current?.company:companies.find(c=>c.id===state.company),view:()=>JSON.parse(JSON.stringify({snapshot:data?.meta.fetchedAt,...state,reels:state.tab==='reels'?{feed:reelScopeActive(reelScope)?'filtered':'for-you',mode:reelMode,category:reelsView?.current?.category??null,filters:reelScope,companyId:reelsView?.current?.company.id,paused:reelsView?.paused,speed:reelsView?.speed,autoNext:reelsView?.autoNext}:undefined})),locate:locateSearchCompany,
  async execute(name,args,cap={}){
   const compact=c=>({id:c.id,name:c.name,summary:c.summary.slice(0,350),batch:c.batch,status:c.status,topics:c.topics,regions:c.regions,reference:`[[company:${c.id}]]`});
   const requireCompany=id=>{if(!Number.isInteger(id))throw new Error('Invalid company ID');const company=companies.find(c=>c.id===id);if(!company)throw new Error('Company not found');return company;};

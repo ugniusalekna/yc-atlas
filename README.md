@@ -183,3 +183,26 @@ The conversation overflow menu includes Pin chat / Unpin chat. Pins persist in e
 Folder and chat insertions, removals and reordering use the keyed `listTransition` helper. Data and DOM mutations remain immediate. Small moves animate between measured positions; larger reorders use a short fade. Departing copies are inert, aria-hidden, clipped to their original scroll viewport, stripped of live IDs/data hooks, cancelled on reinsertion and removed after their short exit. Company details fade/slide only when the selected company changes; Like/Save refreshes retain the current details scroll position. Icon feedback resolves a fresh control after any re-render, so Like/Save pulses apply to the currently displayed state. All effects respect reduced motion.
 
 Usage now opens at the top with its daily activity heatmap before totals, including an inert loading grid while the first ledger request is pending. Year/metric controls belong to the heatmap; the totals period selector remains with totals below. Hover/focus details, background requests, accounting and pricing remain unchanged. Summary's swap control uses a centered SVG and accepts clicks directly on its paths. `node scripts/test-detail-motion.mjs` exercises pins/restart/Undo, list mutation semantics, replacement icons, details motion and scroll retention, year swapping, heatmap loading/reopening and reduced-motion behavior.
+
+
+### Chat context inspector
+
+The quiet context meter in the Chat header shows Codex’s latest reported input-plus-output token count against its reported context window. It uses per-request usage, independently of the cumulative Usage ledger; delegated research and background chat titles do not replace the parent conversation’s measurement. Counts are unavailable until Codex reports them. During native compaction the meter shows “Compacting…”, then waits for a fresh measurement.
+
+Click the meter to inspect native persisted records since the latest compaction, the latest exact Atlas turn payload (including implicit selections/view context), Atlas developer instructions and tool definitions, or the latest compaction record. Refresh and Copy JSON are available. Native records are **not the complete final model request**: App Server 0.164.0 does not expose that request, runtime truncation and native tools/instructions may differ, and encrypted content remains opaque. Records are limited to 16 MB of subsequent response items with an explicit notice if truncated. Nothing is inferred from the visible transcript or sent to a model to populate the inspector.
+
+The latest Atlas payload is stored locally under the app’s user-data `context/` directory with owner-only file permissions, scoped to the same authentication/capability context as its Codex thread. Native records are read only from the active profile’s sessions directory; API keys are redacted. These records can contain quoted text, research and tool output, so treat copied JSON as conversation data.
+
+
+### Snapshot update completion and recovery
+
+Description-map builds send an explicit completion message after both snapshot files are written. Atlas stops the completed utility worker, verifies the content fingerprints and map coverage, then atomically activates the snapshot. A 30-minute build deadline reports failure instead of leaving the updater running indefinitely. The update dialog shows elapsed time and time since the latest progress report.
+
+At startup Atlas also checks for completed updates left unpublished by earlier versions. It activates a newer snapshot only after validating both files, every topic's company coverage, and map/group references. Partial or mismatched updates are skipped. This recovery uses the existing download and maps and does not change the saved library, likes, folders, notes, chats, or credentials.
+
+
+### Reels discovery modes and update sheet
+
+Reels starts in **For you**. **Feeling lucky** samples an eligible topic uniformly, then samples a company within that topic, independently of likes. Both modes honor the current Reels filters, prefer companies not recently viewed, and keep separate browsing positions while switching modes or tabs. Filters apply to both feeds; changing their scope resets incompatible history. Lucky mode is represented by `rmode=lucky` in the Reels URL and included in Chat’s captured view context.
+
+The footer’s Update snapshot action opens the themed update sheet immediately and starts the update in one action. Its progress track uses a continuous CSS transform animation, with a static alternative for reduced motion. The sheet can be dismissed while the job continues; reopening it retains the running job. Completion refreshes the directory and automatically dismisses the sheet after a brief confirmation. Failures expose an orange retry action.

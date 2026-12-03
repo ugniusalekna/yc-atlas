@@ -36,7 +36,13 @@ export class ReelsPool{
  cancelTransition(){clearTimeout(this.transitionTimer);this.transition=null;this.outgoing=null;this.presenting=false;}
  preload(ids){if(!Array.isArray(ids))return;for(const id of ids.slice(0,2)){if(Number(id)===this.current?.companyId)continue;try{this.acquire(id);}catch{}}}
  setBounds(bounds){const before=this.bounds;const [w,h]=this.window.getContentSize();this.bounds=previewBounds(bounds,w,h);for(const slot of this.slots)slot.view.setBounds(this.bounds);this.applyVisibility();if(this.overlay&&this.current?.ready&&(before.width!==this.bounds.width||before.height!==this.bounds.height))void this.captureOverlay();}
- applyVisibility(){for(const slot of this.slots)slot.view.setVisible(slot===this.current&&slot.ready&&!slot.failed&&this.visible&&(!this.overlay||!this.overlayReady)&&!this.transition&&!this.presenting&&this.bounds.width>20&&this.bounds.height>20);if(this.current?.ready)void this.control({});}
+ applyVisibility(){
+  const active=this.current?.ready&&!this.current.failed&&this.visible&&(!this.overlay||!this.overlayReady)&&!this.transition&&!this.presenting&&this.bounds.width>20&&this.bounds.height>20?this.current:null;
+  // Silence outgoing/preloaded pages before enabling audio on the presented reel.
+  for(const slot of this.slots){const wc=slot.view.webContents;if(slot!==active&&!wc.isDestroyed())wc.setAudioMuted(true);slot.view.setVisible(slot===active);}
+  if(active&&!active.view.webContents.isDestroyed())active.view.webContents.setAudioMuted(false);
+  if(this.current?.ready)void this.control({});
+ }
  historyState(slot){const history=slot?.view.webContents.navigationHistory;return{canGoBack:history?.canGoBack?.()===true,canGoForward:history?.canGoForward?.()===true};}
  async control(options){if(typeof options.paused==='boolean'&&this.paused!==options.paused){this.paused=options.paused;this.playbackEpoch++;}if(typeof options.autoNext==='boolean')this.autoNext=options.autoNext;if(options.history&&this.paused&&this.current?.ready){const history=this.current.view.webContents.navigationHistory;if(options.history==='back'&&history?.canGoBack())history.goBack();else if(options.history==='forward'&&history?.canGoForward())history.goForward();}if(Number.isFinite(options.speed))this.speed=Math.max(30,Math.min(240,options.speed));if(this.current?.ready&&!this.current.view.webContents.isDestroyed())this.current.view.webContents.send('atlas:scroll-control',{paused:this.paused||this.overlay||!this.visible||this.presenting||!!this.transition,speed:this.speed,autoNext:this.autoNext,epoch:this.playbackEpoch,rearmEnd:options.rearmEnd===true,restart:options.restart===true});}
  ended(contents,epoch){if(contents!==this.current?.view.webContents||epoch!==this.playbackEpoch||this.paused||!this.autoNext||!this.visible)return false;if(this.overlay||this.transition||this.presenting){this.control({rearmEnd:true});return false;}this.send({type:'reel-ended',companyId:this.current.companyId});return true;}
@@ -52,5 +58,5 @@ export class ReelsPool{
  confirmOverlay({companyId,token,failed=false}={}){if(!this.overlay||token!==this.overlayToken||this.overlayFrameSent!==token||companyId!==this.current?.companyId||failed)return false;this.overlayReady=true;this.applyVisibility();return true;}
  manualScroll(contents){if(contents!==this.current?.view.webContents||!this.visible)return false;this.control({paused:true});this.send({type:'reel-playback',paused:true});return true;}
  hide(){this.visible=false;this.destroy();}
- destroy(){this.sequence++;this.overlayToken++;this.overlayReady=false;this.overlayFrameSent=null;this.cancelTransition();for(const slot of this.slots){clearTimeout(slot.timeout);slot.resolve?.(false);const {view}=slot;if(!this.window.isDestroyed())this.window.contentView.removeChildView(view);if(!view.webContents.isDestroyed())view.webContents.close();}this.slots=[];this.current=null;}
+ destroy(){this.sequence++;this.overlayToken++;this.overlayReady=false;this.overlayFrameSent=null;this.cancelTransition();for(const slot of this.slots){clearTimeout(slot.timeout);slot.resolve?.(false);const {view}=slot;if(!this.window.isDestroyed())this.window.contentView.removeChildView(view);if(!view.webContents.isDestroyed()){view.webContents.setAudioMuted(true);view.webContents.close();}}this.slots=[];this.current=null;}
 }

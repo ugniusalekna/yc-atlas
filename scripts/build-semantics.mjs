@@ -105,3 +105,7 @@ const output={meta:{sourceHash:hash,companyCount:companies.length,describedCount
 writeFileSync(path.join(dataDirectory,'semantic.json.tmp'),JSON.stringify(output));renameSync(path.join(dataDirectory,'semantic.json.tmp'),path.join(dataDirectory,'semantic.json'));
 snapshot.meta.semanticSourceHash=hash;writeFileSync(path.join(dataDirectory,'companies.json'),JSON.stringify(snapshot));
 console.log(`Saved ${described.length} embedded companies across ${Object.keys(layouts).length} semantic maps.`);
+
+// All output files have been written. The host can now stop native/IPC handles
+// that would otherwise keep this one-shot utility process alive indefinitely.
+process.parentPort?.postMessage({type:'semantic-build-complete'});

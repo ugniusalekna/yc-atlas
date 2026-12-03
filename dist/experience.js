@@ -150,7 +150,7 @@
   const dialog = event.target;
   if (dialog.tagName !== 'DIALOG' || !dialog.open || dialog.id === 'codex-request-dialog') return;
   const rect = dialog.getBoundingClientRect();
-  if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+  if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {if(dialog.id==='snapshot-dialog'&&window.YCAtlasSnapshot)window.YCAtlasSnapshot.close();else dialog.close();}
  });
  // Search Atlas: one keyboard path to company locations, conversations and application actions.
  const dialog = $('command-palette'), input = $('command-query'), list = $('command-results');

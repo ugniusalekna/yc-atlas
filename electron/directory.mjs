@@ -23,4 +23,5 @@ export async function fetchDirectory(previous,{fetcher=fetch,progress=()=>{}}={}
  const changes={added:companies.filter(c=>!old.has(c.id)).length,updated:companies.filter(c=>old.has(c.id)&&clean(c)!==clean(old.get(c.id))).length,removed:previous.companies.filter(c=>!current.has(c.id)).length};
  return{snapshot:{meta:{source:'https://www.ycombinator.com/companies',fetchedAt:new Date().toISOString(),total:companies.length,classification:previous.meta.classification,coverage:'All public directory records, verified against the directory total and every batch count.'},topics:previous.topics,companies},changes};
 }
-export function semanticFingerprint(companies){const text=c=>[c.summary,c.description].filter(Boolean).join('. ').replace(/https?:\/\/\S+/g,' ').replace(/\s+/g,' ').trim().slice(0,2200);return createHash('sha256').update(JSON.stringify([...companies].sort((a,b)=>a.id-b.id).map(c=>[c.id,text(c),c.topics]))).digest('hex');}
+export const semanticText=c=>[c.summary,c.description].filter(Boolean).join('. ').replace(/https?:\/\/\S+/g,' ').replace(/\s+/g,' ').trim().slice(0,2200);
+export function semanticFingerprint(companies){return createHash('sha256').update(JSON.stringify([...companies].sort((a,b)=>a.id-b.id).map(c=>[c.id,semanticText(c),c.topics]))).digest('hex');}

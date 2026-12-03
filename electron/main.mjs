@@ -6,14 +6,15 @@ import {webURL,trustedFrame,assetPath} from './security.mjs';
 import {installAssistant} from './assistant.mjs';
 import {ReelsController} from './reels.mjs';
 import {SnapshotUpdater} from './refresh.mjs';
+import {runSemanticBuild} from './semantic-build.mjs';
 const here=path.dirname(fileURLToPath(import.meta.url)),root=path.resolve(here,'..'),dist=path.join(root,'dist');
 protocol.registerSchemesAsPrivileged([{scheme:'atlas',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true}}]);
 app.setName('YC Atlas');
 let window,reels,updater,assistant;let dataset;
 const send=message=>{if(window&&!window.isDestroyed()){if(['navigate','search'].includes(message.type))window.webContents.focus();window.webContents.send('atlas:event',message);}};
 const contentTypes={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.svg':'image/svg+xml','.woff2':'font/woff2'};
-async function buildSemantics(directory,progress){
- await new Promise((resolve,reject)=>{const child=utilityProcess.fork(path.join(root,'scripts/build-semantics.mjs'),[],{cwd:app.getPath('userData'),env:{...process.env,YC_DATA_DIR:directory,YC_CACHE_DIR:path.join(app.getPath('userData'),'semantic-cache'),YC_MODEL_DIR:app.isPackaged?path.join(process.resourcesPath,'models'):path.join(root,'.cache/models')},stdio:'pipe',serviceName:'YC description maps'});let last='';child.stdout?.on('data',chunk=>{last=String(chunk).trim().split('\n').at(-1);progress(last);});child.stderr?.on('data',chunk=>{last=String(chunk).trim().slice(-500);});child.on('exit',code=>code===0?resolve():reject(new Error(last||'Could not rebuild maps')));});
+function buildSemantics(directory,progress){
+ return runSemanticBuild({fork:(...args)=>utilityProcess.fork(...args),modulePath:path.join(root,'scripts/build-semantics.mjs'),progress,options:{cwd:app.getPath('userData'),env:{...process.env,YC_DATA_DIR:directory,YC_CACHE_DIR:path.join(app.getPath('userData'),'semantic-cache'),YC_MODEL_DIR:app.isPackaged?path.join(process.resourcesPath,'models'):path.join(root,'.cache/models')},stdio:'pipe',serviceName:'YC description maps'}});
 }
 async function reloadDataset(){dataset=JSON.parse(await readFile(path.join(updater.activeData,'companies.json'),'utf8'));}
 function handle(channel,fn){ipcMain.handle(channel,(event,...args)=>{if(!trustedFrame(event,window))throw new Error('Untrusted request');return fn(...args);});}

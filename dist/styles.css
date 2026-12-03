@@ -448,3 +448,17 @@ textarea:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 
 .search-result-copy small { font-size: 10px; color: var(--color-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #company-search-status { padding: var(--space-xs) var(--space-sm); border-top: 1px solid var(--color-rule); font-size: 10px; color: var(--color-muted); }
 .desktop .masthead .search { -webkit-app-region: no-drag; }
+
+/* A company occupies the same icon slot with a logo, initials, or a failed image. */
+.company-logo { display: block; flex: 0 0 auto; width: 48px; height: 48px; object-fit: contain; border-radius: 50%; background: var(--color-logo-bg); }
+.company-logo.logo-fallback { display: grid; place-items: center; color: var(--color-ink-2); font: 600 12px/1 var(--font-desktop,system-ui,sans-serif); letter-spacing: .02em; }
+.row-identity > .company-logo, .unusual-company-top > .company-logo { flex: 0 0 38px; width: 38px; height: 38px; }
+.related-company > .company-logo { flex: 0 0 32px; width: 32px; height: 32px; }
+.search-result-logo > .company-logo { width: 26px; height: 26px; border-radius: 4px; }
+.detail-logo > .company-logo { width: 48px; height: 48px; }
+.detail-logo > .logo-fallback { font-size: 18px; }
+.reel-company-logo > .company-logo { width: 100%; height: 100%; border-radius: 12px; }
+.reel-company-logo > .logo-fallback { font-size: 20px; }
+.row-copy { flex: 1; }
+.unusual-company-top { min-width: 0; width: 100%; }
+.unusual-company-top > span:last-child { min-width: 0; overflow-wrap: anywhere; }

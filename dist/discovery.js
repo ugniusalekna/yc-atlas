@@ -7,12 +7,30 @@ globalThis.YCDiscovery=(()=>{
   viewed(id){this.seen.delete(id);this.seen.set(id,Date.now());this.persist();}
  }
  class Engine{
-  constructor(store,random=Math.random){this.store=store;this.random=random;this.history=[];this.index=-1;this.scopeKey=null;this.scopeCompanies=null;}
-  setData(companies,semantic){this.pending=null;this.scopeKey=null;this.scopeCompanies=null;this.companies=companies.filter(c=>/^https?:\/\//.test(c.website));this.semantic=semantic;this.byId=new Map(companies.map(c=>[c.id,c]));const current=this.history[this.index]?.company.id;this.history=this.history.filter(item=>this.byId.has(item.company.id)).map(item=>({...item,company:this.byId.get(item.company.id)}));this.index=current?this.history.findIndex(item=>item.company.id===current):-1;this.frequency=new Map();for(const c of this.companies)for(const tag of new Set(c.tags))this.frequency.set(tag,(this.frequency.get(tag)||0)+1);}
-  setScope(companies,key){this.scopeCompanies=companies;const changed=key!==this.scopeKey;if(changed){this.scopeKey=key;this.pending=null;this.history=[];this.index=-1;}return changed;}
+  constructor(store,random=Math.random){this.store=store;this.random=random;this.history=[];this.index=-1;this.scopeKey=null;this.scopeCompanies=null;this.mode='for-you';this.feeds=new Map();this.categoryScope=[];}
+  setData(companies,semantic,topics=[]){this.feeds.clear();this.topicNames=new Map(topics.map(t=>[t.id,t.name]));this.pending=null;this.scopeKey=null;this.scopeCompanies=null;this.companies=companies.filter(c=>/^https?:\/\//.test(c.website));this.semantic=semantic;this.byId=new Map(companies.map(c=>[c.id,c]));const current=this.history[this.index]?.company.id;this.history=this.history.filter(item=>this.byId.has(item.company.id)).map(item=>({...item,company:this.byId.get(item.company.id)}));this.index=current?this.history.findIndex(item=>item.company.id===current):-1;this.frequency=new Map();for(const c of this.companies)for(const tag of new Set(c.tags))this.frequency.set(tag,(this.frequency.get(tag)||0)+1);}
+  setScope(companies,key,categories=[]){this.scopeCompanies=companies;this.categoryScope=[...new Set(categories)].sort();const changed=key!==this.scopeKey;if(changed){this.feeds.clear();this.scopeKey=key;this.pending=null;this.history=[];this.index=-1;}return changed;}
+  setMode(mode){
+   if(!['for-you','lucky'].includes(mode)||mode===this.mode)return false;
+   this.feeds.set(this.mode,{history:this.history,index:this.index,pending:this.pending});this.mode=mode;
+   const saved=this.feeds.get(mode);this.history=saved?.history||[];this.index=saved?.index??-1;this.pending=saved?.pending||null;return true;
+  }
+  lucky(){
+   const source=this.scopeCompanies||this.companies,exclude=new Set(this.history.map(item=>item.company.id));
+   let candidates=source.filter(c=>!exclude.has(c.id)&&Date.now()-(this.store.seen.get(c.id)||0)>7*86400000);
+   if(!candidates.length)candidates=source.filter(c=>!exclude.has(c.id));
+   if(!candidates.length)candidates=source.filter(c=>c.id!==this.history.at(-1)?.company.id);
+   if(!candidates.length)return null;
+   const buckets=new Map();
+   for(const company of candidates){const categories=(company.topics||[]).filter(id=>!this.categoryScope.length||this.categoryScope.includes(id));for(const category of new Set(categories.length?categories:['other'])){if(!buckets.has(category))buckets.set(category,[]);buckets.get(category).push(company);}}
+   const pick=items=>items[Math.min(items.length-1,Math.floor(this.random()*items.length))];
+   const category=pick([...buckets.keys()]),company=pick(buckets.get(category));
+   return{company,category,reason:'Random category · '+(this.topicNames.get(category)||category)};
+  }
   next(){let item;if(this.index<this.history.length-1)item=this.history[++this.index];else{item=this.peekNext();this.pending=null;if(item){this.history.push(item);this.index=this.history.length-1;}}if(item)this.store.viewed(item.company.id);return item;}
-  peekNext(){if(this.index<this.history.length-1)return this.history[this.index+1];if(!this.pending||this.pending.revision!==this.store.revision)this.pending={revision:this.store.revision,item:this.recommend()};return this.pending.item;}
+  peekNext(){if(this.index<this.history.length-1)return this.history[this.index+1];const revision=this.mode==='lucky'?0:this.store.revision;if(!this.pending||this.pending.revision!==revision)this.pending={revision,item:this.recommend()};return this.pending.item;}
   recommend(){
+   if(this.mode==='lucky')return this.lucky();
    const source=this.scopeCompanies||this.companies,exclude=new Set(this.history.map(item=>item.company.id));let candidates=source.filter(c=>!exclude.has(c.id)&&!this.store.likes.has(c.id)&&Date.now()-(this.store.seen.get(c.id)||0)>7*86400000);
    if(!candidates.length)candidates=source.filter(c=>!exclude.has(c.id)&&!this.store.likes.has(c.id));if(!candidates.length)candidates=source.filter(c=>c.id!==this.history.at(-1)?.company.id);if(!candidates.length)return null;
    let reason='Random discovery',pool=candidates;
