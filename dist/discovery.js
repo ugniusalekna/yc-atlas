@@ -15,11 +15,11 @@ globalThis.YCDiscovery=(()=>{
    this.feeds.set(this.mode,{history:this.history,index:this.index,pending:this.pending});this.mode=mode;
    const saved=this.feeds.get(mode);this.history=saved?.history||[];this.index=saved?.index??-1;this.pending=saved?.pending||null;return true;
   }
-  lucky(){
-   const source=this.scopeCompanies||this.companies,exclude=new Set(this.history.map(item=>item.company.id));
+  lucky(reserved=[]){
+   const source=this.scopeCompanies||this.companies,exclude=new Set([...this.history.map(item=>item.company.id),...reserved]);
    let candidates=source.filter(c=>!exclude.has(c.id)&&Date.now()-(this.store.seen.get(c.id)||0)>7*86400000);
    if(!candidates.length)candidates=source.filter(c=>!exclude.has(c.id));
-   if(!candidates.length)candidates=source.filter(c=>c.id!==this.history.at(-1)?.company.id);
+   if(!candidates.length)candidates=source.filter(c=>c.id!==this.history.at(-1)?.company.id&&!reserved.includes(c.id));
    if(!candidates.length)return null;
    const buckets=new Map();
    for(const company of candidates){const categories=(company.topics||[]).filter(id=>!this.categoryScope.length||this.categoryScope.includes(id));for(const category of new Set(categories.length?categories:['other'])){if(!buckets.has(category))buckets.set(category,[]);buckets.get(category).push(company);}}
@@ -27,11 +27,13 @@ globalThis.YCDiscovery=(()=>{
    const category=pick([...buckets.keys()]),company=pick(buckets.get(category));
    return{company,category,reason:'Random category · '+(this.topicNames.get(category)||category)};
   }
-  next(){let item;if(this.index<this.history.length-1)item=this.history[++this.index];else{item=this.peekNext();this.pending=null;if(item){this.history.push(item);this.index=this.history.length-1;}}if(item)this.store.viewed(item.company.id);return item;}
-  peekNext(){if(this.index<this.history.length-1)return this.history[this.index+1];const revision=this.mode==='lucky'?0:this.store.revision;if(!this.pending||this.pending.revision!==revision)this.pending={revision,item:this.recommend()};return this.pending.item;}
-  recommend(){
-   if(this.mode==='lucky')return this.lucky();
-   const source=this.scopeCompanies||this.companies,exclude=new Set(this.history.map(item=>item.company.id));let candidates=source.filter(c=>!exclude.has(c.id)&&!this.store.likes.has(c.id)&&Date.now()-(this.store.seen.get(c.id)||0)>7*86400000);
+  next(){let item;if(this.index<this.history.length-1)item=this.history[++this.index];else{item=this.peekNext();this.pending?.items.shift();if(item){this.history.push(item);this.index=this.history.length-1;}}if(item)this.store.viewed(item.company.id);return item;}
+  peekNext(){return this.peekAhead(1)[0]||null;}
+  // Upcoming recommendations stay fixed until likes change, so work prepared for them (preloaded pages, briefs) is not wasted.
+  peekAhead(count){const ahead=this.history.slice(this.index+1,this.index+1+count);const revision=this.mode==='lucky'?0:this.store.revision;if(!this.pending||this.pending.revision!==revision)this.pending={revision,items:[]};const queued=this.pending.items;while(ahead.length+queued.length<count){const item=this.recommend(queued.map(i=>i.company.id));if(!item||queued.some(i=>i.company.id===item.company.id))break;queued.push(item);}return [...ahead,...queued].slice(0,count);}
+  recommend(reserved=[]){
+   if(this.mode==='lucky')return this.lucky(reserved);
+   const source=this.scopeCompanies||this.companies,exclude=new Set([...this.history.map(item=>item.company.id),...reserved]);let candidates=source.filter(c=>!exclude.has(c.id)&&!this.store.likes.has(c.id)&&Date.now()-(this.store.seen.get(c.id)||0)>7*86400000);
    if(!candidates.length)candidates=source.filter(c=>!exclude.has(c.id)&&!this.store.likes.has(c.id));if(!candidates.length)candidates=source.filter(c=>c.id!==this.history.at(-1)?.company.id);if(!candidates.length)return null;
    let reason='Random discovery',pool=candidates;
    if(this.store.likes.size&&this.random()<.7){const weights=new Map(),near=new Set(),groups=new Map();const points=this.semantic?.layouts.all?.points||{};

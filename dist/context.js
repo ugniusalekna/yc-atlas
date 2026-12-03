@@ -1,13 +1,13 @@
 'use strict';
 (()=>{
  const $=id=>document.getElementById(id),bridge=window.atlasDesktop,states=new Map();
- let activeId=null,revision=0,eventRevision=0,view='records',detail=null,loading=false,loadedId=null;
+ let enabled=true,activeId=null,revision=0,eventRevision=0,view='records',detail=null,loading=false,loadedId=null;
  const number=value=>Number(value).toLocaleString(),compact=value=>new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1}).format(value);
  const time=value=>new Date(value).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
  function draw(){
   const state=states.get(activeId),usage=state?.usage,compacting=state?.compaction?.status==='running',pending=state?.awaitingUsage;
   const percent=usage?.window?Math.round(usage.used/usage.window*100):null;
-  $('chat-context-button').hidden=!bridge?.assistantContext;
+  $('chat-context-button').hidden=!enabled||!bridge?.assistantContext;
   $('chat-context-button').classList.toggle('is-compacting',compacting);
   $('chat-context-button').classList.toggle('is-near-limit',percent!==null&&percent>=85);
   $('chat-context-button').style.setProperty('--context-used',percent===null?0:Math.min(100,percent));
@@ -41,7 +41,7 @@
   $('context-copy').disabled=loading||!detail;
  }
  async function refresh(details=false){
-  if(!activeId||!bridge?.assistantContext)return;
+  if(!enabled||!activeId||!bridge?.assistantContext)return;
   const id=activeId,token=++revision,eventsAtStart=eventRevision;
   if(details){loading=true;detail=null;loadedId=id;raw();}
   try{const result=await bridge.assistantContext({chatId:id,details});
@@ -51,8 +51,8 @@
  }
  window.YCAtlasChatContext={
   select(id){if(activeId===id)return;activeId=id;revision++;detail=null;loadedId=null;draw();if($('context-dialog').open)void refresh(true);else void refresh();},
-  update(event){if(!event.chatId)return;eventRevision++;states.set(event.chatId,{available:true,...event.context});if(event.chatId===activeId){draw();if($('context-dialog').open&&!loading&&event.context?.compaction?.status==='completed'&&detail?.compaction?.id!==event.context.compaction.id)void refresh(true);}},
-  reload(){states.clear();revision++;detail=null;draw();void refresh($('context-dialog').open);}
+  update(event){if(!enabled||!event.chatId)return;eventRevision++;states.set(event.chatId,{available:true,...event.context});if(event.chatId===activeId){draw();if($('context-dialog').open&&!loading&&event.context?.compaction?.status==='completed'&&detail?.compaction?.id!==event.context.compaction.id)void refresh(true);}},
+  reload(useCodex=true){enabled=useCodex;states.clear();revision++;detail=null;if(!enabled&&$('context-dialog').open)$('context-dialog').close();draw();void refresh($('context-dialog').open);}
  };
  $('chat-context-button').onclick=()=>{if(document.querySelector('dialog[open]'))return;$('context-dialog').showModal();draw();if(loadedId!==activeId||!detail)void refresh(true);else{raw();void refresh(true);}};
  $('context-close').onclick=()=>$('context-dialog').close();
