@@ -44,7 +44,7 @@ export class ReelsPool{
  refocus(){const wc=this.current?.ready&&!this.current.failed?this.current.view.webContents:this.window.webContents;if(wc&&!wc.isDestroyed())wc.focus();}
  finish({companyId,transitionId}){if(this.transition?.companyId!==companyId||this.transition.id!==transitionId)return;clearTimeout(this.transitionTimer);this.transition=null;if(this.current)this.activate(this.current);}
  cancelTransition(){clearTimeout(this.transitionTimer);this.transition=null;this.outgoing=null;this.presenting=false;}
- preload(ids){if(!Array.isArray(ids))return;for(const id of ids.slice(0,2)){if(Number(id)===this.current?.companyId)continue;try{this.acquire(id);}catch{}}}
+ preload(ids){if(!this.visible||!Array.isArray(ids))return;for(const id of ids.slice(0,1)){if(Number(id)===this.current?.companyId)continue;try{this.acquire(id);}catch{}}}
  setBounds(bounds){const before=this.bounds;const [w,h]=this.window.getContentSize();this.bounds=previewBounds(bounds,w,h);for(const slot of this.slots)slot.view.setBounds(this.bounds);this.applyVisibility();if(this.overlay&&this.current?.ready&&(before.width!==this.bounds.width||before.height!==this.bounds.height))void this.captureOverlay();}
  applyVisibility(){
   const active=this.current?.ready&&!this.current.failed&&this.visible&&(!this.overlay||!this.overlayReady)&&!this.transition&&!this.presenting&&this.bounds.width>20&&this.bounds.height>20?this.current:null;
